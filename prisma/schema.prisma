@@ -1,0 +1,91 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../app/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ExpenseCategory {
+  RENT
+  ELECTRICITY
+  INTERNET
+  GAS
+  TV
+  GROCERIES
+  MISC
+  OTHER
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  isAdmin   Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  expensesPaid  Expense[]      @relation("ExpensePayer")
+  expenseSplits ExpenseSplit[]
+  paymentsSent  Payment[]      @relation("PaymentFrom")
+  paymentsRecv  Payment[]      @relation("PaymentTo")
+  allowedEmailsAdded AllowedEmail[] @relation("AllowedEmailAddedBy")
+}
+
+model AllowedEmail {
+  email       String   @id
+  addedById   String?
+  addedBy     User?    @relation("AllowedEmailAddedBy", fields: [addedById], references: [id])
+  createdAt   DateTime @default(now())
+}
+
+model LoginCode {
+  id         String    @id @default(cuid())
+  email      String
+  codeHash   String
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([email])
+}
+
+model Expense {
+  id              String          @id @default(cuid())
+  description     String
+  category        ExpenseCategory
+  totalAmount     Decimal         @db.Decimal(10, 2)
+  date            DateTime
+  receiptPhotoUrl String?
+  createdAt       DateTime        @default(now())
+
+  paidById String
+  paidBy   User   @relation("ExpensePayer", fields: [paidById], references: [id])
+
+  splits ExpenseSplit[]
+}
+
+model ExpenseSplit {
+  id          String  @id @default(cuid())
+  expenseId   String
+  expense     Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User    @relation(fields: [userId], references: [id])
+  shareAmount Decimal @db.Decimal(10, 2)
+
+  @@unique([expenseId, userId])
+}
+
+model Payment {
+  id     String   @id @default(cuid())
+  amount Decimal  @db.Decimal(10, 2)
+  date   DateTime @default(now())
+  note   String?
+
+  fromUserId String
+  fromUser   User   @relation("PaymentFrom", fields: [fromUserId], references: [id])
+  toUserId   String
+  toUser     User   @relation("PaymentTo", fields: [toUserId], references: [id])
+
+  createdAt DateTime @default(now())
+}
