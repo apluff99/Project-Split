@@ -3,7 +3,12 @@
 import { z } from "zod";
 import { AuthError } from "next-auth";
 import { signIn } from "@/auth";
-import { createLoginCode, isEmailAllowed } from "@/lib/auth/otp";
+import {
+  canRequestCode,
+  createLoginCode,
+  isEmailAllowed,
+  isVerifyLockedOut,
+} from "@/lib/auth/otp";
 import { sendLoginCodeEmail } from "@/lib/email/resend";
 
 export interface RequestCodeState {
@@ -33,6 +38,13 @@ export async function requestLoginCodeAction(
     };
   }
 
+  if (!(await canRequestCode(email))) {
+    return {
+      status: "error",
+      message: "Too many codes requested. Wait a few minutes and try again.",
+    };
+  }
+
   const code = await createLoginCode(email);
   await sendLoginCodeEmail(email, code);
 
@@ -51,6 +63,15 @@ export async function verifyLoginCodeAction(
   const email = (formData.get("email") ?? "").toString();
   const code = (formData.get("code") ?? "").toString();
   const callbackUrl = (formData.get("callbackUrl") ?? "/").toString();
+
+  // Enforcement also lives in the authorize callback; this check exists so a
+  // locked-out roommate sees why, instead of a generic "invalid code".
+  if (await isVerifyLockedOut(email)) {
+    return {
+      status: "error",
+      message: "Too many incorrect codes. Wait a few minutes and try again.",
+    };
+  }
 
   try {
     await signIn("credentials", { email, code, redirectTo: callbackUrl });

@@ -48,6 +48,20 @@ model LoginCode {
   createdAt  DateTime  @default(now())
 
   @@index([email])
+  // Supports counting recent codes per email to throttle code requests.
+  @@index([email, createdAt])
+}
+
+// One row per failed login-code guess, used to lock an email out after too
+// many wrong guesses in a short window. A 6-digit code is only a million
+// possibilities, so without this an attacker who can hit the credentials
+// endpoint in a loop would eventually guess a live code.
+model LoginAttempt {
+  id        String   @id @default(cuid())
+  email     String
+  createdAt DateTime @default(now())
+
+  @@index([email, createdAt])
 }
 
 model Expense {
