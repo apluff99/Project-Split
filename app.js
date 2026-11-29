@@ -44,6 +44,22 @@
   const otherOf = (id) => state.members.find((m) => m.user_id !== id);
   const nameOf = (id) => (id === me() ? 'You' : (member(id) || {}).display_name || 'Someone');
 
+  // ---------- Categories + tabs ----------
+  const CATS = window.SPLIT_CATEGORIES || [{ id: 'Misc', group: 'Spending' }];
+  const catSel = $('#exp-category');
+  for (const group of ['Bills', 'Spending']) {
+    const og = el('optgroup', { label: group });
+    CATS.filter((c) => c.group === group).forEach((c) => og.append(el('option', { value: c.id }, c.id)));
+    catSel.append(og);
+  }
+
+  $$('[data-tab]').forEach((b) => b.addEventListener('click', () => {
+    $$('[data-tab]').forEach((x) => x.classList.toggle('active', x === b));
+    $('#tab-overview').hidden = b.dataset.tab !== 'overview';
+    $('#tab-trends').hidden = b.dataset.tab !== 'trends';
+    if (b.dataset.tab === 'trends' && window.SplitTrends) window.SplitTrends.render();
+  }));
+
   // ---------- Auth ----------
   let authMode = 'login';
   $$('[data-auth]').forEach((b) => b.addEventListener('click', () => {
@@ -253,6 +269,7 @@
     if (!full) hideForms();
 
     renderBalance(L, full);
+    if (window.SplitTrends) window.SplitTrends.setData(state.expenses);
 
     // Form labels
     if (full) {
@@ -376,7 +393,7 @@
     return el('li', { class: 'item' },
       el('div', { class: 'item-main' },
         el('div', { class: 'item-title' }, x.description),
-        el('div', { class: 'item-sub muted' }, `${fmtDate(x.spent_on)} · ${nameOf(payer)} paid · ${mode}`),
+        el('div', { class: 'item-sub muted' }, `${fmtDate(x.spent_on)} · ${x.category || 'Misc'} · ${nameOf(payer)} paid · ${mode}`),
         el('div', { class: 'item-sub muted' }, shares),
       ),
       el('div', { class: 'item-side' },
@@ -436,6 +453,8 @@
     hideForms();
     xf.reset();
     xf.elements.date.value = today();
+    xf.elements.category.value = 'Misc';
+    categoryTouched = false;
     fillPeopleSelect($('#exp-paid-by'), me());
     setMsg('#exp-msg', '');
     updateExpenseForm();
@@ -482,6 +501,18 @@
       : `${nameOf(debtor.user_id)} ${debtor.user_id === me() ? 'owe' : 'owes'} ${nameOf(c.payer) === 'You' ? 'you' : nameOf(c.payer)} ${money(c.owed)} for this.`;
   }
 
+  // Reusing a description ("Spectrum") picks the category it had last time.
+  let categoryTouched = false;
+  xf.elements.category.addEventListener('change', () => { categoryTouched = true; });
+  xf.elements.description.addEventListener('input', (e) => {
+    if (categoryTouched) return;
+    const name = e.target.value.trim().toLowerCase();
+    const prev = [...state.expenses]
+      .sort((a, b) => (a.spent_on < b.spent_on ? 1 : -1))
+      .find((x) => x.description.trim().toLowerCase() === name);
+    if (prev && prev.category) xf.elements.category.value = prev.category;
+  });
+
   xf.addEventListener('input', (e) => {
     const f = xf.elements;
     if (e.target === f.pctA) {
@@ -512,6 +543,7 @@
       amount_cents: c.amount,
       owed_cents: c.owed,
       mode: c.mode,
+      category: f.category.value,
       paid_by: c.payer,
       spent_on: f.date.value,
     });

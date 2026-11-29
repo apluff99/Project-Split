@@ -158,3 +158,11 @@ grant select, insert, delete on public.expenses to authenticated;
 grant select, insert, delete on public.payments to authenticated;
 grant execute on function public.is_member(uuid, uuid) to authenticated;
 revoke all on public.splits, public.split_members, public.expenses, public.payments from anon;
+
+-- ---------- Migration 002: categories ----------
+alter table public.expenses add column if not exists category text not null default 'Misc';
+alter table public.expenses drop constraint if exists expenses_category_check;
+alter table public.expenses add constraint expenses_category_check check (category in (
+  'Electric', 'Gas', 'Water', 'Internet', 'Rent',
+  'Groceries', 'Household & Hardware', 'Yard', 'Misc'
+));

@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="style.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
   <script src="config.js"></script>
+  <script src="trends.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -89,6 +90,39 @@
 
     <section id="view-dash" hidden>
       <p class="split-name" id="split-name"></p>
+      <div class="tabs view-tabs" role="tablist">
+        <button type="button" data-tab="overview" class="active">Overview</button>
+        <button type="button" data-tab="trends">Trends</button>
+      </div>
+
+      <div id="tab-trends" hidden>
+        <div class="filters">
+          <div class="chips" id="cat-chips"></div>
+          <div class="filter-row">
+            <select id="range" aria-label="Time range">
+              <option value="6">Last 6 months</option>
+              <option value="12">Last 12 months</option>
+              <option value="all">All time</option>
+            </select>
+            <div class="mini-seg" id="chart-type">
+              <button type="button" data-type="bar">Bars</button>
+              <button type="button" data-type="line">Line</button>
+            </div>
+          </div>
+        </div>
+        <div class="stats" id="stats"></div>
+        <div class="card chart-card">
+          <h3 id="chart-title"></h3>
+          <div class="legend" id="legend"></div>
+          <div class="chart" id="chart"></div>
+          <details class="table-view">
+            <summary>View as table</summary>
+            <div class="table-wrap" id="chart-table"></div>
+          </details>
+        </div>
+      </div>
+
+      <div id="tab-overview">
       <div class="card balance" id="balance"></div>
 
       <div class="card notice" id="waiting" hidden>
@@ -108,7 +142,10 @@
           <label>Amount ($) <input name="amount" type="number" inputmode="decimal" min="0.01" step="0.01" required></label>
           <label>Date <input name="date" type="date" required></label>
         </div>
-        <label>Who paid? <select name="paid_by" id="exp-paid-by"></select></label>
+        <div class="row">
+          <label>Category <select name="category" id="exp-category"></select></label>
+          <label>Who paid? <select name="paid_by" id="exp-paid-by"></select></label>
+        </div>
         <fieldset class="seg">
           <legend>How to split</legend>
           <label><input type="radio" name="mode" value="equal" checked> 50/50</label>
@@ -157,6 +194,7 @@
 
       <h2 class="section-title">History</h2>
       <ul class="history" id="history"></ul>
+      </div>
       <p class="muted footer">Invite code: <span class="code" id="invite-code-2"></span></p>
     </section>
   </main>
