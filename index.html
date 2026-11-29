@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Split</title>
+  <meta name="theme-color" content="#1b4332">
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="apple-touch-icon" href="logo.svg">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+  <script src="config.js"></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <h1 class="brand"><img src="logo.svg" alt="" width="32" height="32"> Split</h1>
+    <div id="whoami" hidden>
+      <span id="me-email"></span>
+      <button id="logout" class="link" type="button">Log out</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="view-loading"><p class="muted" id="loading-text">Loading…</p></section>
+
+    <section id="view-config" hidden>
+      <div class="card">
+        <h2>Almost there</h2>
+        <p>Add your Supabase project URL and anon key to <code>config.js</code>, then reload.</p>
+      </div>
+    </section>
+
+    <section id="view-auth" hidden>
+      <div class="card">
+        <div class="tabs" role="tablist">
+          <button type="button" data-auth="login" class="active">Log in</button>
+          <button type="button" data-auth="signup">Sign up</button>
+        </div>
+        <form id="auth-form">
+          <label>Email <input type="email" name="email" required autocomplete="email"></label>
+          <label>Password <input type="password" name="password" required minlength="8" autocomplete="current-password"></label>
+          <button type="submit" class="primary" id="auth-submit">Log in</button>
+          <p class="msg" id="auth-msg"></p>
+        </form>
+      </div>
+    </section>
+
+    <section id="view-setup" hidden>
+      <div class="card">
+        <h2>Start a split</h2>
+        <p class="muted">You'll get a code to send your roommate.</p>
+        <form id="create-form">
+          <label>Your name <input name="display" required maxlength="40" autocomplete="given-name"></label>
+          <label>Name this split <input name="name" required maxlength="60" placeholder="Apartment 4B"></label>
+          <button type="submit" class="primary">Create split</button>
+        </form>
+      </div>
+      <div class="card">
+        <h2>Join your roommate</h2>
+        <form id="join-form">
+          <label>Your name <input name="display" required maxlength="40" autocomplete="given-name"></label>
+          <label>Invite code <input name="code" required maxlength="6" autocapitalize="characters" class="code-input"></label>
+          <button type="submit" class="primary">Join split</button>
+        </form>
+      </div>
+      <p class="msg" id="setup-msg"></p>
+    </section>
+
+    <section id="view-dash" hidden>
+      <p class="split-name" id="split-name"></p>
+      <div class="card balance" id="balance"></div>
+
+      <div class="card notice" id="waiting" hidden>
+        Waiting for your roommate to join. Send them this invite code:
+        <strong class="code" id="invite-code"></strong>
+      </div>
+
+      <div class="actions" id="actions">
+        <button type="button" class="primary" id="btn-add">+ Add expense</button>
+        <button type="button" id="btn-settle">Settle up</button>
+      </div>
+
+      <form id="expense-form" class="card" hidden novalidate>
+        <h2>Add expense</h2>
+        <label>What was it? <input name="description" required maxlength="120" placeholder="Electric bill"></label>
+        <div class="row">
+          <label>Amount ($) <input name="amount" type="number" inputmode="decimal" min="0.01" step="0.01" required></label>
+          <label>Date <input name="date" type="date" required></label>
+        </div>
+        <label>Who paid? <select name="paid_by" id="exp-paid-by"></select></label>
+        <fieldset class="seg">
+          <legend>How to split</legend>
+          <label><input type="radio" name="mode" value="equal" checked> 50/50</label>
+          <label><input type="radio" name="mode" value="percent"> Percent</label>
+          <label><input type="radio" name="mode" value="exact"> Exact $</label>
+        </fieldset>
+        <div class="row" id="pct-fields" hidden>
+          <label><span class="name-a"></span> % <input name="pctA" type="number" min="0" max="100" step="1" value="50"></label>
+          <label><span class="name-b"></span> % <input name="pctB" type="number" value="50" readonly tabindex="-1"></label>
+        </div>
+        <div class="row" id="exact-fields" hidden>
+          <label><span class="name-a"></span> $ <input name="exactA" type="number" inputmode="decimal" min="0" step="0.01"></label>
+          <label><span class="name-b"></span> $ <input name="exactB" type="number" inputmode="decimal" min="0" step="0.01"></label>
+        </div>
+        <p class="preview" id="exp-preview"></p>
+        <p class="msg" id="exp-msg"></p>
+        <div class="form-btns">
+          <button type="button" class="cancel">Cancel</button>
+          <button type="submit" class="primary">Save expense</button>
+        </div>
+      </form>
+
+      <form id="payment-form" class="card" hidden novalidate>
+        <h2>Record a payment</h2>
+        <div class="row">
+          <label>Who paid <select name="from" id="pay-from"></select></label>
+          <label>Paid to <input id="pay-to" readonly tabindex="-1"></label>
+        </div>
+        <div class="row">
+          <label>Amount ($) <input name="amount" type="number" inputmode="decimal" min="0.01" step="0.01" required></label>
+          <label>Date <input name="date" type="date" required></label>
+        </div>
+        <label>How was it paid?
+          <select name="method" required>
+            <option value="">Choose…</option>
+            <option>Venmo</option><option>Zelle</option><option>Cash</option><option>Check</option><option>Other</option>
+          </select>
+        </label>
+        <label>Note <input name="note" maxlength="200" placeholder="Optional: check #, Venmo note…"></label>
+        <p class="msg" id="pay-msg"></p>
+        <div class="form-btns">
+          <button type="button" class="cancel">Cancel</button>
+          <button type="submit" class="primary">Save payment</button>
+        </div>
+      </form>
+
+      <h2 class="section-title">History</h2>
+      <ul class="history" id="history"></ul>
+      <p class="muted footer">Invite code: <span class="code" id="invite-code-2"></span></p>
+    </section>
+  </main>
+</body>
+</html>
