@@ -208,19 +208,27 @@
       return amount;
     };
 
+    // Gross totals since the balance was last at $0, for the "how we got here" breakdown.
+    const fresh = () => ({ owes: {}, paid: {} });
+    let period = fresh();
+    const add = (bucket, id, c) => { bucket[id] = (bucket[id] || 0) + c; };
+
     for (const ev of events) {
       if (ev.kind === 'expense') {
         const e = ev.x;
         const debtor = otherOf(e.paid_by);
         if (!debtor) { remaining.set(e.id, e.owed_cents); continue; }
-        const left = payDown(e.paid_by, e.owed_cents); // cancels payer's existing debt first
+        const left = payDown(e.paid_by, e.owed_cents); // nets against payer's existing debt first
         open.push({ debtor: debtor.user_id, remaining: left, ref: e.id });
         remaining.set(e.id, left);
+        add(period.owes, debtor.user_id, e.owed_cents);
       } else {
         const p = ev.x;
         const left = payDown(p.from_user, p.amount_cents);
         if (left > 0) open.push({ debtor: p.to_user, remaining: left, ref: null }); // overpayment
+        add(period.paid, p.from_user, p.amount_cents);
       }
+      if (open.every((d) => d.remaining === 0)) period = fresh();
     }
 
     let debtor = null;
@@ -228,7 +236,7 @@
     for (const d of open) {
       if (d.remaining > 0) { debtor = d.debtor; amount += d.remaining; }
     }
-    return { remaining, debtor, amount, events };
+    return { remaining, debtor, amount, events, period };
   }
 
   // ---------- Rendering ----------
@@ -244,21 +252,7 @@
     $('#actions').hidden = !full;
     if (!full) hideForms();
 
-    // Balance banner
-    const bal = $('#balance');
-    bal.replaceChildren();
-    bal.classList.toggle('settled', L.amount === 0);
-    if (!full) {
-      bal.append(el('div', { class: 'big' }, 'No balance yet'));
-    } else if (L.amount === 0) {
-      bal.append(el('div', { class: 'big' }, 'All settled up ✓'));
-    } else {
-      const creditor = otherOf(L.debtor).user_id;
-      const line = L.debtor === me()
-        ? `You owe ${nameOf(creditor)}`
-        : creditor === me() ? `${nameOf(L.debtor)} owes you` : `${nameOf(L.debtor)} owes ${nameOf(creditor)}`;
-      bal.append(el('div', { class: 'label' }, line), el('div', { class: 'big' }, money(L.amount)));
-    }
+    renderBalance(L, full);
 
     // Form labels
     if (full) {
@@ -278,6 +272,88 @@
     }
     for (const ev of [...L.events].reverse()) {
       list.append(ev.kind === 'expense' ? expenseRow(ev.x, L.remaining.get(ev.x.id)) : paymentRow(ev.x));
+    }
+  }
+
+  // ---------- Balance card + graphic ----------
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  function svg(tag, attrs, text) {
+    const e = document.createElementNS(SVGNS, tag);
+    for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v);
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  const initials = (name) => (name || '?').trim().split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase() || '?';
+  const shortName = (name) => { const n = (name || '').trim(); return n.length > 12 ? n.slice(0, 11) + '…' : n; };
+
+  // Two people with an arrow from whoever owes to whoever is owed.
+  // mode: 'owe' (left owes right), 'settled', or 'waiting' (no roommate yet)
+  function flowGraphic(left, right, mode, amountText) {
+    const s = svg('svg', { viewBox: '0 0 320 118', class: 'flow ' + mode, 'aria-hidden': 'true' });
+    const person = (cx, m, cls) => {
+      const g = svg('g', { class: 'person ' + cls });
+      g.append(svg('circle', { cx, cy: 46, r: 30 }));
+      g.append(svg('text', { x: cx, y: 46, class: 'initials', 'dominant-baseline': 'central', 'text-anchor': 'middle' }, m ? initials(m.display_name) : '?'));
+      g.append(svg('text', { x: cx, y: 102, class: 'pname', 'text-anchor': 'middle' }, m ? shortName(m.display_name) : 'Roommate'));
+      return g;
+    };
+    s.append(svg('line', { x1: 86, y1: 46, x2: 228, y2: 46, class: 'track' }));
+    if (mode === 'owe') {
+      s.append(svg('line', { x1: 86, y1: 46, x2: 222, y2: 46, class: 'flowline' }));
+      s.append(svg('path', { d: 'M220 38 L232 46 L220 54', class: 'arrowhead' }));
+      const w = Math.max(64, amountText.length * 9 + 22);
+      s.append(svg('rect', { x: 160 - w / 2, y: 33, width: w, height: 26, rx: 13, class: 'pill' }));
+      s.append(svg('text', { x: 160, y: 46, class: 'pill-text', 'dominant-baseline': 'central', 'text-anchor': 'middle' }, amountText));
+    } else if (mode === 'settled') {
+      s.append(svg('circle', { cx: 160, cy: 46, r: 15, class: 'check-bg' }));
+      s.append(svg('path', { d: 'M153 46 L158 51 L168 41', class: 'check' }));
+    }
+    s.append(person(48, left, mode === 'owe' ? 'debtor' : 'me'));
+    s.append(person(272, right, mode === 'waiting' ? 'ghost' : 'creditor'));
+    return s;
+  }
+
+  function renderBalance(L, full) {
+    const bal = $('#balance');
+    bal.replaceChildren();
+    bal.classList.toggle('settled', full && L.amount === 0);
+
+    if (!full) {
+      bal.append(flowGraphic(member(me()), null, 'waiting'));
+      bal.append(el('div', { class: 'label' }, 'Waiting for your roommate to join'));
+      return;
+    }
+    if (L.amount === 0) {
+      const mine = member(me());
+      bal.append(flowGraphic(mine, otherOf(me()), 'settled'));
+      bal.append(el('div', { class: 'big' }, 'All settled up'));
+      bal.append(el('div', { class: 'label' }, 'Nobody owes anything right now.'));
+      return;
+    }
+
+    const D = member(L.debtor);
+    const C = otherOf(L.debtor);
+    bal.append(flowGraphic(D, C, 'owe', money(L.amount)));
+    const line = D.user_id === me() ? `You owe ${C.display_name}`
+      : C.user_id === me() ? `${D.display_name} owes you`
+      : `${D.display_name} owes ${C.display_name}`;
+    bal.append(el('div', { class: 'label' }, line), el('div', { class: 'big' }, money(L.amount)));
+
+    // How the net was reached (since the last time it was $0)
+    const { owes, paid } = L.period;
+    const rows = [
+      [`${D.display_name}'s share of ${C.display_name}'s bills`, owes[D.user_id] || 0, 1],
+      [`${C.display_name}'s share of ${D.display_name}'s bills`, owes[C.user_id] || 0, -1],
+      [`Already paid by ${D.display_name}`, paid[D.user_id] || 0, -1],
+      [`Paid by ${C.display_name}`, paid[C.user_id] || 0, 1],
+    ].filter((r) => r[1] > 0);
+    if (rows.length > 1) {
+      const tbl = el('dl', { class: 'netting' });
+      for (const [label, c, sign] of rows) {
+        tbl.append(el('div', { class: 'nrow' }, el('dt', {}, label), el('dd', {}, (sign < 0 ? '− ' : '') + money(c))));
+      }
+      tbl.append(el('div', { class: 'nrow total' }, el('dt', {}, `Net: ${D.display_name} owes ${C.display_name}`), el('dd', {}, money(L.amount))));
+      bal.append(el('details', { class: 'net-details' }, el('summary', {}, 'How this nets out'), tbl));
     }
   }
 

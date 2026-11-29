@@ -32,6 +32,26 @@
     </section>
 
     <section id="view-auth" hidden>
+      <div class="hero">
+        <svg class="hero-art" viewBox="0 0 240 160" aria-hidden="true">
+          <ellipse cx="120" cy="146" rx="96" ry="9" class="ground"/>
+          <!-- left half of the house -->
+          <path d="M44 78 L116 24 L116 140 L56 140 L56 87 Z" class="h-left"/>
+          <rect x="70" y="92" width="22" height="20" rx="3" class="window"/>
+          <path d="M102 140 V114 a14 14 0 0 1 14 -14 V140 Z" class="door-l"/>
+          <!-- right half -->
+          <path d="M124 24 L196 78 L184 87 L184 140 L124 140 Z" class="h-right"/>
+          <rect x="148" y="92" width="22" height="20" rx="3" class="window"/>
+          <path d="M124 100 a14 14 0 0 1 14 14 V140 H124 Z" class="door-r"/>
+          <!-- split coin -->
+          <g class="coin">
+            <path d="M196 14 a16 16 0 0 0 0 32 Z" class="coin-l"/>
+            <path d="M200 14 a16 16 0 0 1 0 32 Z" class="coin-r"/>
+          </g>
+        </svg>
+        <h2 class="hero-title">Split bills with your roommate</h2>
+        <p class="muted hero-sub">Log expenses, see who owes who, settle up. Everything nets out automatically.</p>
+      </div>
       <div class="card">
         <div class="tabs" role="tablist">
           <button type="button" data-auth="login" class="active">Log in</button>
