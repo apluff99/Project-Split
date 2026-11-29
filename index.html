@@ -136,7 +136,7 @@
       </div>
 
       <form id="expense-form" class="card" hidden novalidate>
-        <h2>Add expense</h2>
+        <h2 id="exp-title">Add expense</h2>
         <label>What was it? <input name="description" required maxlength="120" placeholder="Electric bill"></label>
         <div class="row">
           <label>Amount ($) <input name="amount" type="number" inputmode="decimal" min="0.01" step="0.01" required></label>
@@ -164,7 +164,7 @@
         <p class="msg" id="exp-msg"></p>
         <div class="form-btns">
           <button type="button" class="cancel">Cancel</button>
-          <button type="submit" class="primary">Save expense</button>
+          <button type="submit" class="primary" id="exp-submit">Save expense</button>
         </div>
       </form>
 

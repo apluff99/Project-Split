@@ -185,6 +185,8 @@ form > button.primary { width: 100%; margin-top: 4px; }
 .badge.unpaid { color: var(--bad); background: var(--bad-bg); }
 .badge.partial { color: var(--warn); background: var(--warn-bg); }
 .badge.payment { color: var(--good); background: var(--card); }
+.row-actions { display: flex; gap: 12px; }
+.item-sub.edited { font-size: 0.78rem; font-style: italic; color: var(--muted); }
 .empty { padding: 20px; text-align: center; border: 1px dashed var(--border); border-radius: var(--radius); }
 .footer { text-align: center; font-size: 0.85rem; margin-top: 24px; }
 

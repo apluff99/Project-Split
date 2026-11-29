@@ -395,11 +395,14 @@
         el('div', { class: 'item-title' }, x.description),
         el('div', { class: 'item-sub muted' }, `${fmtDate(x.spent_on)} · ${x.category || 'Misc'} · ${nameOf(payer)} paid · ${mode}`),
         el('div', { class: 'item-sub muted' }, shares),
+        x.updated_at ? el('div', { class: 'item-sub edited' }, `Edited by ${nameOf(x.updated_by) === 'You' ? 'you' : nameOf(x.updated_by)} · ${new Date(x.updated_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`) : null,
       ),
       el('div', { class: 'item-side' },
         el('div', { class: 'item-amount' }, money(x.amount_cents)),
         badge,
-        deleteButton('expenses', x),
+        el('div', { class: 'row-actions' },
+          state.members.length === 2 ? el('button', { type: 'button', class: 'link', onclick: () => openExpenseForm(x) }, 'Edit') : null,
+          deleteButton('expenses', x)),
       ),
     );
   }
@@ -449,18 +452,47 @@
 
   // Expense form
   const xf = $('#expense-form');
-  $('#btn-add').addEventListener('click', () => {
+  let editingId = null;
+  $('#btn-add').addEventListener('click', () => openExpenseForm(null));
+
+  // x = expense row to edit, or null for a new one
+  function openExpenseForm(x) {
     hideForms();
     xf.reset();
-    xf.elements.date.value = today();
-    xf.elements.category.value = 'Misc';
-    categoryTouched = false;
-    fillPeopleSelect($('#exp-paid-by'), me());
     setMsg('#exp-msg', '');
+    editingId = x ? x.id : null;
+    $('#exp-title').textContent = x ? 'Edit expense' : 'Add expense';
+    $('#exp-submit').textContent = x ? 'Save changes' : 'Save expense';
+    const f = xf.elements;
+    if (!x) {
+      f.date.value = today();
+      f.category.value = 'Misc';
+      categoryTouched = false;
+      fillPeopleSelect($('#exp-paid-by'), me());
+    } else {
+      const [A] = state.members;
+      f.description.value = x.description;
+      f.amount.value = (x.amount_cents / 100).toFixed(2);
+      f.date.value = x.spent_on;
+      f.category.value = x.category || 'Misc';
+      categoryTouched = true;
+      fillPeopleSelect($('#exp-paid-by'), x.paid_by);
+      f.mode.value = x.mode;
+      const shareA = x.paid_by === A.user_id ? x.amount_cents - x.owed_cents : x.owed_cents;
+      if (x.mode === 'percent') {
+        const pct = Math.round((shareA / x.amount_cents) * 100);
+        f.pctA.value = pct;
+        f.pctB.value = 100 - pct;
+      } else if (x.mode === 'exact') {
+        f.exactA.value = (shareA / 100).toFixed(2);
+        f.exactB.value = ((x.amount_cents - shareA) / 100).toFixed(2);
+      }
+    }
     updateExpenseForm();
     xf.hidden = false;
-    xf.elements.description.focus();
-  });
+    if (x) xf.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    f.description.focus({ preventScroll: !!x });
+  }
 
   function computeExpense() {
     const f = xf.elements;
@@ -536,9 +568,7 @@
     if (!f.date.value) return setMsg('#exp-msg', 'Pick a date.');
     const c = computeExpense();
     if (c.error) return setMsg('#exp-msg', c.error);
-    busy(xf, true);
-    const { error } = await sb.from('expenses').insert({
-      split_id: state.split.id,
+    const row = {
       description,
       amount_cents: c.amount,
       owed_cents: c.owed,
@@ -546,9 +576,18 @@
       category: f.category.value,
       paid_by: c.payer,
       spent_on: f.date.value,
-    });
+    };
+    busy(xf, true);
+    let error;
+    if (editingId) {
+      const res = await sb.from('expenses').update(row).eq('id', editingId).select('id');
+      error = res.error || (!res.data || !res.data.length ? { message: "Couldn't save. This expense may have been deleted." } : null);
+    } else {
+      ({ error } = await sb.from('expenses').insert({ split_id: state.split.id, ...row }));
+    }
     busy(xf, false);
     if (error) return setMsg('#exp-msg', error.message);
+    editingId = null;
     hideForms();
     loadAll();
   });
